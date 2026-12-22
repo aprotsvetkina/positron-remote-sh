@@ -542,4 +542,15 @@ needed() { (cd -- "$W" && bash .github/scripts/release-needed.sh); }
   sed -n '/^  provenance-pin:/,/^  [a-z]/p' "$ci" | grep -qx '        run: .github/scripts/provenance-pin.sh'
   sed -n '/^  provenance-pin:/,/^  [a-z]/p' "$ci" | grep -qF 'GH_TOKEN: ${{ github.token }}'
   grep -qx '    uses: ./.github/workflows/ci.yml' "$REPO_ROOT/.github/workflows/checks.yml"
+  grep -qx '    uses: ./.github/workflows/ci.yml' "$rel"
+}
+
+@test "workflows: PRs skip only what the pre-commit hook runs, and a push to main runs CI once, through release.yml" {
+  local ci="$REPO_ROOT/.github/workflows/ci.yml" job
+  sed -n '/^on:/,/^permissions:/p' "$ci" | grep -qx '  pull_request:'
+  sed -n '/^on:/,/^permissions:/p' "$ci" | refute grep -q '^  push:'
+  for job in lint-static bats lint; do
+    sed -n "/^  $job:\$/,/^    steps:/p" "$ci" | grep -q "^    if: .*github.event_name != 'pull_request'"
+  done
+  [ "$(grep -c "^    if: .*github.event_name != 'pull_request'" "$ci")" -eq 3 ]
 }
