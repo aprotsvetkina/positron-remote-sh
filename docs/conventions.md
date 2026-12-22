@@ -18,7 +18,7 @@ How the code is laid out and how to add a gateway request, an admin command or a
 | `extension/` | positron-remote's Positron extension under this repo's id (TypeScript, built in CI) |
 | `test/helpers/` | bats setup, fake commands, the Linux test image |
 | `test/server/`, `test/client/`, `test/container/`, `test/ci/` | bats unit tests, `<topic>.bats` |
-| `.github/workflows/` | `ci.yml` (every PR and push to main), `release.yml` (a release on push to main when the shipped directories changed, or by hand), `checks.yml` (weekly) |
+| `.github/workflows/` | `ci.yml` (every PR; main before a release and weekly), `release.yml` (a release on push to main when the shipped directories changed, or by hand), `checks.yml` (weekly) |
 | `.github/scripts/` | release build, check and publish: `build-release.sh`, `verify-release.sh`, `publish-release.sh` |
 | `test/integration/` | `*.sh` fixtures against a disposable server container (CI only) |
 
@@ -130,9 +130,12 @@ install: `docker run --rm -v "$PWD/extension:/w" -w /w node:$(cat extension/.nvm
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every PR and push to main and finds its work in the tree, so tasks never edit it:
+`.github/workflows/ci.yml` finds its work in the tree, so tasks never edit it. The pre-commit hook has already run
+`./lint.sh`, so on PRs the first three jobs below are skipped and CI runs only what a commit does not: enable the hook in
+every clone (`./lint.sh --install-hook`). On main all jobs run, once per change: `release.yml` calls `ci.yml` when there is
+something to release, and `checks.yml` calls it weekly. For a full run of another branch: `gh workflow run ci.yml --ref <branch>`.
 
-- `lint`: required check for the static checks and all three Linux bats shards.
+- `lint`: one verdict over the static checks and all three Linux bats shards.
 - `lint-static`: `./lint.sh --static` runs syntax, style and secret checks on Ubuntu.
 - `bats (Linux shard <index>)`: three parallel jobs build the pinned Linux test image and partition the discovered
   bats files. To reproduce a shard, run `./lint.sh --bats-shard <index> 3` with Docker. The jobs test missing

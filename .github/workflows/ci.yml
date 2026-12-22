@@ -1,7 +1,10 @@
-# Checks for every PR and push to main:
-#   lint            required check covering lint-static and every Linux bats shard
-#   lint-static     ./lint.sh --static: static checks and secrets over the whole history
+# Checks for every PR, and for main before a release (release.yml) and weekly (checks.yml). The pre-commit hook has
+# already run the static checks and all bats tests (./lint.sh), so PRs skip lint-static, bats and lint and run only
+# what a commit does not; main runs everything, since merged code and commits made with --no-verify were not checked.
+#   lint            one verdict over lint-static and every Linux bats shard (not on PRs)
+#   lint-static     ./lint.sh --static: static checks and secrets over the whole history (not on PRs)
 #   bats            test/**/*.bats in three parallel shards using the same Linux test image as local lint
+#                   (not on PRs)
 #   integration     one job per test/integration/*.sh, each against the runner's Docker (skipped when there are none)
 #   integration-arm64  the SSH connect fixture on a native ARM64 Docker runner
 #   provenance-pin  the template pin's published Positron build passes the hosts' real, offline provenance check
@@ -14,8 +17,6 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call: # release.yml and checks.yml run these checks first
 
@@ -23,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }} # called: the caller's name, so a push to main never cancels it
+  group: ci-${{ github.workflow }}-${{ github.ref }} # called: the caller's name, so callers never cancel each other
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -77,6 +78,7 @@ jobs:
           echo "integration=$integration extension=$extension client=$client"
 
   lint-static:
+    if: github.event_name != 'pull_request' # the caller's event when called
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -90,6 +92,7 @@ jobs:
 
   bats:
     name: bats (Linux shard ${{ matrix.shard }})
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -107,8 +110,8 @@ jobs:
         run: ./lint.sh --bats-shard "$SHARD" 3
 
   lint:
-    # Preserve the protected branch's required check, including failures and cancellations in the test matrix.
-    if: ${{ always() }}
+    # Reports failures and cancellations in the test matrix too; a skipped job satisfies a required check on PRs.
+    if: ${{ always() && github.event_name != 'pull_request' }}
     needs: [lint-static, bats]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
